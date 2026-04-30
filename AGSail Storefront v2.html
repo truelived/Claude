@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ag&sail — Outdoor goods, designed in Singapore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&family=Source+Serif+4:ital,opsz,wght@0,8..60,200..900;1,8..60,200..900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css" />
+<link rel="stylesheet" href="page-styles.css" />
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="mock-data.jsx"></script>
+<script type="text/babel" src="shared.jsx"></script>
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+<script type="text/babel" src="page-home.jsx"></script>
+<script type="text/babel" src="page-listing.jsx"></script>
+<script type="text/babel" src="page-product.jsx"></script>
+<script type="text/babel" src="page-cart-checkout.jsx"></script>
+
+<script type="text/babel">
+const { useState, useEffect, useMemo, useCallback } = React;
+
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "displayFont": "Source Serif 4",
+  "bodyFont": "Geist",
+  "accent": "amber",
+  "greenDominance": "balanced",
+  "cardDensity": "comfortable"
+}/*EDITMODE-END*/;
+
+function App() {
+  // Routing — simple object-based "router"
+  const [route, setRoute] = useState({ page: "home" });
+  const navigate = useCallback((next) => {
+    setRoute(next);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, []);
+
+  // Cart (persisted)
+  const [cart, setCart] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("agsail-cart") || "[]"); }
+    catch { return []; }
+  });
+  useEffect(() => { localStorage.setItem("agsail-cart", JSON.stringify(cart)); }, [cart]);
+
+  // Wishlist (persisted)
+  const [wishlist, setWishlist] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("agsail-wishlist") || "[]"); }
+    catch { return []; }
+  });
+  useEffect(() => { localStorage.setItem("agsail-wishlist", JSON.stringify(wishlist)); }, [wishlist]);
+
+  // Toast
+  const [toast, setToast] = useState(null);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2800);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const addToCart = useCallback((product, variants, qty) => {
+    const variantKey = JSON.stringify(variants || {});
+    setCart(prev => {
+      const existing = prev.find(l => l.id === product.id && l.variantKey === variantKey);
+      if (existing) {
+        return prev.map(l => l === existing ? { ...l, qty: l.qty + qty } : l);
+      }
+      return [...prev, {
+        lineId: product.id + "-" + Date.now(),
+        id: product.id,
+        name: product.name,
+        categoryName: product.categoryName,
+        price: product.price,
+        image: product.images[0],
+        variants: variants || {},
+        variantKey,
+        qty,
+      }];
+    });
+    setToast({ msg: `Added ${qty} × ${product.name}`, image: product.images[0] });
+  }, []);
+
+  const updateQty = useCallback((lineId, qty) => {
+    if (qty <= 0) {
+      setCart(prev => prev.filter(l => l.lineId !== lineId));
+    } else {
+      setCart(prev => prev.map(l => l.lineId === lineId ? { ...l, qty } : l));
+    }
+  }, []);
+  const removeFromCart = useCallback((lineId) => {
+    setCart(prev => prev.filter(l => l.lineId !== lineId));
+  }, []);
+  const clearCart = useCallback(() => setCart([]), []);
+
+  const toggleWishlist = useCallback((id) => {
+    setWishlist(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  }, []);
+
+  const ctx = {
+    cart, wishlist,
+    addToCart, updateQty, removeFromCart, clearCart, toggleWishlist,
+  };
+
+  // Tweaks — useTweaks returns [values, setTweak]
+  const [tweaks, setTweak] = useTweaks(TWEAK_DEFAULTS);
+
+  // Apply tweaks via CSS vars
+  useEffect(() => {
+    const root = document.documentElement;
+    const fontMap = {
+      "Source Serif 4": "'Source Serif 4', Georgia, serif",
+      "Playfair Display": "'Playfair Display', Georgia, serif",
+      "Cormorant Garamond": "'Cormorant Garamond', Georgia, serif",
+      "Fraunces": "'Fraunces', Georgia, serif",
+    };
+    const bodyMap = {
+      "Geist": "'Geist', system-ui, sans-serif",
+      "Inter Tight": "'Inter Tight', system-ui, sans-serif",
+      "Work Sans": "'Work Sans', system-ui, sans-serif",
+    };
+    const accentMap = {
+      "amber": "#ea6c1a",
+      "rust": "#c14a1a",
+      "ochre": "#d49a3c",
+      "sage": "#6b8a5a",
+    };
+    document.querySelectorAll(".serif, .serif-display, h1, h2, h3, h4").forEach(el => {
+      // applied via CSS, but we also override the variable if needed
+    });
+    // We'll inject a style tag for live font swap
+    let s = document.getElementById("tweak-style");
+    if (!s) { s = document.createElement("style"); s.id = "tweak-style"; document.head.appendChild(s); }
+    s.textContent = `
+      body, .nav, .footer { font-family: ${bodyMap[tweaks.bodyFont] || bodyMap.Geist}; }
+      .serif, .serif-display, h1, h2, h3, h4, .nav-logo, .pdp-info h1, .editorial-body h2, .listing-header h1 {
+        font-family: ${fontMap[tweaks.displayFont] || fontMap["Source Serif 4"]} !important;
+      }
+      :root { --amber: ${accentMap[tweaks.accent] || accentMap.amber}; }
+    `;
+    if (tweaks.greenDominance === "green-heavy") {
+      document.body.style.background = "var(--green-deep)";
+      document.body.style.color = "var(--cream)";
+    } else {
+      document.body.style.background = "";
+      document.body.style.color = "";
+    }
+  }, [tweaks]);
+
+  let Page;
+  if (route.page === "home") Page = window.HomePage;
+  else if (route.page === "products") Page = window.ListingPage;
+  else if (route.page === "product") Page = window.ProductPage;
+  else if (route.page === "cart") Page = window.CartPage;
+  else if (route.page === "checkout") Page = window.CheckoutPage;
+  else Page = window.HomePage;
+
+  const cartCount = cart.reduce((s, l) => s + l.qty, 0);
+  const wishlistCount = wishlist.length;
+
+  return (
+    <>
+      <Nav route={route} navigate={navigate} cartCount={cartCount} wishlistCount={wishlistCount} />
+      <main key={`${route.page}-${route.id || ""}-${JSON.stringify(route.filter || {})}`} data-screen-label={route.page}>
+        <Page navigate={navigate} ctx={ctx} route={route} />
+      </main>
+      <Footer navigate={navigate} />
+      {toast && (
+        <div className="toast">
+          <img src={toast.image} alt="" style={{ width: 40, height: 50, objectFit: "cover" }} />
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 13 }}>{toast.msg}</div>
+            <button onClick={() => navigate({ page: "cart" })} style={{ fontSize: 12, color: "var(--amber-soft)", textDecoration: "underline", marginTop: 4 }}>View bag →</button>
+          </div>
+        </div>
+      )}
+
+      {<TweaksPanel title="Tweaks" subtitle="Live design controls">
+          <TweakSection title="Typography">
+            <TweakSelect label="Display font" value={tweaks.displayFont} options={["Source Serif 4","Playfair Display","Cormorant Garamond","Fraunces"]} onChange={(v) => setTweak("displayFont", v)} />
+            <TweakSelect label="Body font" value={tweaks.bodyFont} options={["Geist","Inter Tight","Work Sans"]} onChange={(v) => setTweak("bodyFont", v)} />
+          </TweakSection>
+          <TweakSection title="Color">
+            <TweakRadio label="Accent" value={tweaks.accent} options={[
+              { value: "amber", label: "Amber" },
+              { value: "rust", label: "Rust" },
+              { value: "ochre", label: "Ochre" },
+              { value: "sage", label: "Sage" },
+            ]} onChange={(v) => setTweak("accent", v)} />
+            <TweakRadio label="Green dominance" value={tweaks.greenDominance} options={[
+              { value: "balanced", label: "Balanced" },
+              { value: "green-heavy", label: "Green-heavy" },
+            ]} onChange={(v) => setTweak("greenDominance", v)} />
+          </TweakSection>
+          <TweakSection title="Demo helpers">
+            <TweakButton onClick={() => navigate({ page: "home" })}>Go Home</TweakButton>
+            <TweakButton onClick={() => navigate({ page: "products" })}>Go Listing</TweakButton>
+            <TweakButton onClick={() => navigate({ page: "product", id: "p001" })}>Go PDP</TweakButton>
+            <TweakButton onClick={() => navigate({ page: "cart" })}>Go Cart</TweakButton>
+            <TweakButton onClick={() => navigate({ page: "checkout" })}>Go Checkout</TweakButton>
+            <TweakButton onClick={() => { localStorage.removeItem("agsail-cart"); localStorage.removeItem("agsail-wishlist"); window.location.reload(); }}>Reset state</TweakButton>
+          </TweakSection>
+        </TweaksPanel>}
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
